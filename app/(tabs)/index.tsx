@@ -1,98 +1,303 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import { router } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  FlatList,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+import { TaskItem } from '@/components/TaskItem';
+import { Colors } from '@/constants/colors';
+import { useTasks } from '@/context/TasksContext';
 
-export default function HomeScreen() {
+type Filter = 'all' | 'pending' | 'completed';
+
+const FILTERS: { key: Filter; label: string }[] = [
+  { key: 'all', label: 'All' },
+  { key: 'pending', label: 'Pending' },
+  { key: 'completed', label: 'Done' },
+];
+
+export default function TaskListScreen() {
+  const { tasks, toggleTask, deleteTask } = useTasks();
+  const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [filter, setFilter] = useState<Filter>('all');
+  const [activeFilter, setActiveFilter] = useState<Filter>('all');
+  const [searching, setSearching] = useState(false);
+  const [filtering, setFiltering] = useState(false);
+
+  useEffect(() => {
+    if (search === debouncedSearch) return;
+    setSearching(true);
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search);
+      setSearching(false);
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [search, debouncedSearch]);
+
+  useEffect(() => {
+    if (filter === activeFilter) return;
+    setFiltering(true);
+    const timer = setTimeout(() => {
+      setActiveFilter(filter);
+      setFiltering(false);
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [filter, activeFilter]);
+
+  const filtered = useMemo(() => {
+    return tasks.filter((task) => {
+      const matchesSearch = task.title.toLowerCase().includes(debouncedSearch.toLowerCase());
+      const matchesFilter =
+        activeFilter === 'all' ||
+        (activeFilter === 'pending' && !task.completed) ||
+        (activeFilter === 'completed' && task.completed);
+      return matchesSearch && matchesFilter;
+    });
+  }, [tasks, debouncedSearch, activeFilter]);
+
+  const pendingCount = tasks.filter((t) => !t.completed).length;
+  const doneCount = tasks.filter((t) => t.completed).length;
+  const isLoading = searching || filtering;
+  const loadingText = searching ? 'Searching...' : 'Filtering...';
+
   return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+    <SafeAreaView style={styles.container} edges={['top']}>
+      <View style={styles.header}>
+        <View>
+          <Text style={styles.headerTitle}>My Tasks</Text>
+          <Text style={styles.userName}>Kreshnik Kelmendi</Text>
+        </View>
+        <Pressable style={styles.addBtn} onPress={() => router.push('/add-task')}>
+          <Text style={styles.addBtnText}>+</Text>
+        </Pressable>
+      </View>
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+      <View style={styles.statsRow}>
+        <View style={styles.statCard}>
+          <Text style={styles.statNumber}>{pendingCount}</Text>
+          <Text style={styles.statLabel}>Pending</Text>
+        </View>
+        <View style={styles.statCard}>
+          <Text style={styles.statNumber}>{doneCount}</Text>
+          <Text style={styles.statLabel}>Completed</Text>
+        </View>
+        <View style={styles.statCard}>
+          <Text style={styles.statNumber}>{tasks.length}</Text>
+          <Text style={styles.statLabel}>Total</Text>
+        </View>
+      </View>
+
+      <View style={styles.searchWrap}>
+        <TextInput
+          style={styles.searchInput}
+          value={search}
+          onChangeText={setSearch}
+          placeholder="Search tasks..."
+          placeholderTextColor={Colors.textMuted}
+        />
+        {searching ? (
+          <ActivityIndicator size="small" color={Colors.textMuted} />
+        ) : search.length > 0 ? (
+          <Pressable onPress={() => setSearch('')}>
+            <Text style={styles.clearBtn}>✕</Text>
+          </Pressable>
+        ) : null}
+      </View>
+
+      <View style={styles.filterRow}>
+        {FILTERS.map((item) => (
+          <Pressable
+            key={item.key}
+            style={[styles.filterTab, filter === item.key && styles.filterTabActive]}
+            onPress={() => setFilter(item.key)}>
+            <Text style={[styles.filterText, filter === item.key && styles.filterTextActive]}>
+              {item.label}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+
+      {isLoading ? (
+        <View style={styles.searchLoading}>
+          <ActivityIndicator size="large" color={Colors.textMuted} />
+          <Text style={styles.searchLoadingText}>{loadingText}</Text>
+        </View>
+      ) : (
+        <FlatList
+          data={filtered}
+          keyExtractor={(item) => item.id}
+          contentContainerStyle={styles.list}
+          showsVerticalScrollIndicator={false}
+          renderItem={({ item }) => (
+            <TaskItem task={item} onToggle={toggleTask} onDelete={deleteTask} />
+          )}
+          ListEmptyComponent={
+            <View style={styles.emptyWrap}>
+              <Text style={styles.emptyTitle}>No tasks found</Text>
+              <Text style={styles.emptyText}>
+                {debouncedSearch ? 'Try a different search term' : 'Tap + to add your first task'}
+              </Text>
+            </View>
+          }
+        />
+      )}
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
+  container: {
+    flex: 1,
+    backgroundColor: Colors.background,
+  },
+  header: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    justifyContent: 'space-between',
+    paddingHorizontal: 24,
+    paddingTop: 8,
+    paddingBottom: 16,
   },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
+  headerTitle: {
+    fontSize: 28,
+    fontWeight: '800',
+    color: Colors.text,
   },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
+  userName: {
+    fontSize: 15,
+    color: Colors.textSecondary,
+    marginTop: 4,
+    fontWeight: '500',
+  },
+  addBtn: {
+    width: 48,
+    height: 48,
+    borderRadius: 16,
+    backgroundColor: Colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: Colors.shadow,
+    shadowOpacity: 0.35,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 6,
+  },
+  addBtnText: {
+    color: '#fff',
+    fontSize: 28,
+    fontWeight: '300',
+    marginTop: -2,
+  },
+  statsRow: {
+    flexDirection: 'row',
+    paddingHorizontal: 24,
+    gap: 10,
+    marginBottom: 20,
+  },
+  statCard: {
+    flex: 1,
+    padding: 14,
+    borderRadius: 16,
+    alignItems: 'center',
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  statNumber: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: Colors.text,
+  },
+  statLabel: {
+    fontSize: 11,
+    color: Colors.textSecondary,
+    marginTop: 2,
+    fontWeight: '600',
+  },
+  searchWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Colors.surface,
+    marginHorizontal: 24,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    marginBottom: 14,
+    minHeight: 50,
+  },
+  searchInput: {
+    flex: 1,
+    paddingVertical: 14,
+    fontSize: 15,
+    color: Colors.text,
+  },
+  clearBtn: {
+    fontSize: 14,
+    color: Colors.textMuted,
+    padding: 4,
+  },
+  filterRow: {
+    flexDirection: 'row',
+    marginHorizontal: 24,
+    marginBottom: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
+  },
+  filterTab: {
+    flex: 1,
+    paddingVertical: 12,
+    alignItems: 'center',
+  },
+  filterTabActive: {
+    borderBottomWidth: 2,
+    borderBottomColor: Colors.text,
+    marginBottom: -1,
+  },
+  filterText: {
+    fontSize: 14,
+    fontWeight: '500',
+    color: Colors.textMuted,
+  },
+  filterTextActive: {
+    color: Colors.text,
+    fontWeight: '700',
+  },
+  searchLoading: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+  },
+  searchLoadingText: {
+    fontSize: 14,
+    color: Colors.textMuted,
+    fontWeight: '500',
+  },
+  list: {
+    paddingHorizontal: 24,
+    paddingBottom: 24,
+  },
+  emptyWrap: {
+    alignItems: 'center',
+    paddingTop: 60,
+  },
+  emptyTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: Colors.text,
+    marginBottom: 6,
+  },
+  emptyText: {
+    fontSize: 14,
+    color: Colors.textMuted,
   },
 });
